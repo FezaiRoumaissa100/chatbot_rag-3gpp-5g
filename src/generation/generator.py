@@ -11,25 +11,25 @@ class RAGGenerator:
         self.llm = llm if isinstance(llm, BaseLLM) else get_llm(llm)
         self.temperature = temperature
 
-    def build(self, query: str, chunks: list[dict], compare: bool = False) -> tuple[str, str]:
+    def build(self, query: str, chunks: list[dict], compare: bool = False, language: str = "English") -> tuple[str, str]:
         releases = {str(c["metadata"].get("release", "")) for c in chunks}
-        system = build_system_prompt(multi_release=len(releases) > 1, compare=compare)
+        system = build_system_prompt(multi_release=len(releases) > 1, compare=compare, language=language)
         user = (f"3GPP NORMATIVE CONTEXT:\n{format_context(chunks)}\n\n"
                 f"USER QUESTION:\n{query}\n\n"
-                f"ANSWER (English, strictly grounded, with [Spec, Section] citations):")
+                f"ANSWER (in {language}, strictly grounded, with [Spec, Section] citations):")
         return system, user
 
-    def generate(self, query: str, chunks: list[dict], compare: bool = False) -> str:
+    def generate(self, query: str, chunks: list[dict], compare: bool = False, language: str = "English") -> str:
         if not chunks:
             return REFUSAL_MESSAGE
-        system, user = self.build(query, chunks, compare)
+        system, user = self.build(query, chunks, compare, language)
         return self.llm.generate(system, user, self.temperature) or REFUSAL_MESSAGE
 
-    def stream(self, query: str, chunks: list[dict], compare: bool = False) -> Iterator[str]:
+    def stream(self, query: str, chunks: list[dict], compare: bool = False, language: str = "English") -> Iterator[str]:
         if not chunks:
             yield REFUSAL_MESSAGE
             return
-        system, user = self.build(query, chunks, compare)
+        system, user = self.build(query, chunks, compare, language)
         yield from self.llm.stream(system, user, self.temperature)
 
 

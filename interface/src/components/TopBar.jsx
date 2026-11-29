@@ -83,6 +83,15 @@ export default function TopBar({ settings, update, models, corpus, health, canRe
                 </div>
               )
             })}
+            <div className="menu-group">
+              <div className="menu-title">Reply language</div>
+              {[['match', 'Same as my question'], ['en', 'Always English']].map(([v, text]) => (
+                <button key={v} role="option" aria-selected={settings.reply === v}
+                  className={`menu-item ${settings.reply === v ? 'on' : ''}`} onClick={() => update({ reply: v })}>
+                  <span>{text}</span>{settings.reply === v && <Icon name="check" size={15} />}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>

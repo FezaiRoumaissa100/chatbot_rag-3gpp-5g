@@ -31,6 +31,29 @@ ACRONYMS = {
 }
 
 
+LANG_NAMES = {"en": "English", "fr": "French", "ar": "Arabic", "es": "Spanish", "de": "German"}
+_LANG_WORDS = {"french": "fr", "français": "fr", "francais": "fr", "english": "en", "anglais": "en",
+               "arabic": "ar", "arabe": "ar", "spanish": "es", "espagnol": "es", "german": "de", "allemand": "de"}
+_LANG_REQ = re.compile(
+    r"(?:\b(?:in|en|auf)\s+|\b(?:réponds?|répondez|answer|reply|respond|écris|write|explain|explique|expliquer|traduis|translate)\b[^.?!]{0,40}?\b)"
+    r"(french|français|francais|english|anglais|arabic|arabe|spanish|espagnol|german|allemand)\b", re.I)
+
+
+def requested_language(text: str) -> str | None:
+    """'answer in French', 'en français', 'in English please' -> language code, else None."""
+    if re.search(r"بالعربي", text):
+        return "ar"
+    m = _LANG_REQ.search(text)
+    return _LANG_WORDS[m.group(1).lower()] if m else None
+
+
+def pick_reply_language(text: str, detected: str, policy: str = "match") -> str:
+    req = requested_language(text)
+    if req:
+        return req
+    return detected if policy == "match" and detected in LANG_NAMES else "en"
+
+
 def detect_language(text: str) -> str:
     if _ARABIC.search(text):
         return "ar"
@@ -47,7 +70,7 @@ _PLEASANTRIES = [   # checked in this order
     ("ack", r"(ok|okay|cool|nice|great|awesome|perfect|got it|i see|understood|makes sense|alright|sounds good|super|parfait|d'accord|compris|excellent|wow)"),
 ]
 _IDENTITY = re.compile(r"^(who are you|what are you|what can you do|what do you do|help|help me|how do you work|qui es[- ]tu|que peux[- ]tu faire)$")
-_REQUEST = re.compile(r"\b(what|how|why|when|which|where|who|explain|describe|tell|show|list|give|compare|summari[sz]e|detail|more|elaborate|continue|can you|could you|please|quel|quelle|quels|quelles|comment|pourquoi|quand|qui|que|dis|explique|décris)\b")
+_REQUEST = re.compile(r"\b(french|français|francais|english|anglais|arabic|what|how|why|when|which|where|who|explain|describe|tell|show|list|give|compare|summari[sz]e|detail|more|elaborate|continue|can you|could you|please|quel|quelle|quels|quelles|comment|pourquoi|quand|qui|que|dis|explique|décris)\b")
 _TECH = re.compile(r"\d|\b(5g|3gpp|spec|specs|nas|ts|" + "|".join(re.escape(k) for k in ACRONYMS) + r")\b")
 
 REPLIES = {
@@ -74,9 +97,23 @@ def smalltalk_kind(text: str) -> str | None:
     return None
 
 
-def smalltalk_reply(text: str) -> str | None:
+REPLIES_FR = {
+    "greeting": "Bonjour, je suis ChatGPP. Posez-moi une question sur les spécifications 3GPP 5G (TS 23.501, 24.501, 23.502, 33.501) et je réponds avec les sections citées.",
+    "thanks": "Avec plaisir ! N’hésitez pas à poser une autre question sur les spécifications 5G.",
+    "ack": "Content que cela vous aide. Que souhaitez-vous consulter ensuite ?",
+    "bye": "Au revoir ! Revenez quand vous voulez pour une question sur les spécifications 5G.",
+    "identity": "Je suis ChatGPP. Je réponds aux questions sur les spécifications 3GPP 5G (TS 23.501, 24.501, 23.502 et 33.501) uniquement à partir des documents, en citant la section de chaque affirmation. Je peux aussi comparer les Releases 17 et 18.",
+}
+
+
+def smalltalk_reply(text: str, policy: str = "match") -> str | None:
     kind = smalltalk_kind(text)
-    return REPLIES[kind] if kind else None
+    if not kind:
+        return None
+    fr_words = {"merci", "bonjour", "salut", "bonsoir", "revoir", "parfait", "compris", "beaucoup", "bientôt", "bientot"}
+    is_fr = detect_language(text) == "fr" or any(w.strip("!.,?") in fr_words for w in text.lower().split())
+    wants = pick_reply_language(text, "fr" if is_fr else "en", policy)
+    return (REPLIES_FR if wants == "fr" else REPLIES)[kind]
 
 
 def is_smalltalk(text: str) -> bool:
@@ -97,6 +134,7 @@ class ProcessedQuery:
     language: str
     rewritten: bool = False
     error: str | None = None
+    reply_language: str = "en"
 
 
 REWRITE_SYSTEM = (
@@ -109,7 +147,8 @@ REWRITE_SYSTEM = (
     "4. Keep acronyms (AMF, SMF, 5GMM...), timers (T3510), cause numbers, message/IE names, release numbers "
     "and specification numbers EXACTLY as written.\n"
     "5. Do not answer the question and do not add facts.\n"
-    "6. NEVER add a specification number (TS xx.xxx), release or topic that the user did not write. "
+    "6. Drop any instruction about the language of the answer ('in French', 'answer in English').\n"
+    "7. NEVER add a specification number (TS xx.xxx), release or topic that the user did not write. "
     "If the message is not a question or request about 5G (thanks, greeting, acknowledgement), output it unchanged."
 )
 
@@ -128,7 +167,7 @@ class QueryProcessor:
             return True, lang
         return False, lang
 
-    def process(self, query: str, history: list[dict] | None = None, llm=None) -> ProcessedQuery:
+    def process(self, query: str, history: list[dict] | None = None, llm=None, reply_policy: str = "match") -> ProcessedQuery:
         llm = llm or self.llm
         need, lang = self.needs_rewrite(query, history)
         english, rewritten, err = query, False, None
@@ -143,7 +182,8 @@ class QueryProcessor:
                     self._cache[key] = english
                 except Exception as e:  # translation must never break the chat
                     err = str(e)
-        return ProcessedQuery(query, english, expand_acronyms(english), lang, rewritten, err)
+        return ProcessedQuery(query, english, expand_acronyms(english), lang, rewritten, err,
+                              pick_reply_language(query, lang, reply_policy))
 
     @staticmethod
     def _rewrite(llm, query: str, history: list[dict] | None) -> str:

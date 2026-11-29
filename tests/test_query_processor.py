@@ -59,3 +59,18 @@ def test_rewriter_cannot_invent_a_spec_number():
             return "What NAS messages are exchanged during registration as described in TS 23.502?"
     out = QueryProcessor._rewrite(Liar(), "and the NAS messages?", [{"role": "user", "content": "registration"}])
     assert "23.502" not in out
+
+
+def test_reply_language_follows_question_or_explicit_request():
+    from src.retrieval.query_processor import pick_reply_language, requested_language, smalltalk_reply
+    assert requested_language("Explain the AMF in French") == "fr"
+    assert requested_language("réponds en anglais s'il te plaît") == "en"
+    assert pick_reply_language("Quel est le rôle de l'AMF ?", "fr") == "fr"
+    assert pick_reply_language("Quel est le rôle de l'AMF ?", "fr", "en") == "en"
+    assert pick_reply_language("What is the AMF? answer in French", "en") == "fr"
+    assert smalltalk_reply("Merci beaucoup").startswith("Avec plaisir")
+
+
+def test_language_words_do_not_break_followups():
+    qp = QueryProcessor(FakeLLM())
+    assert qp.needs_rewrite("in French please", [{"role": "user", "content": "x"}])[0]
