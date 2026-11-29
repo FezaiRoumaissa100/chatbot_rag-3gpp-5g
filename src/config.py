@@ -37,7 +37,7 @@ DEFAULTS: dict = {
                   "min_rerank_score": None},
     "generation": {"default_llm": "gemini:gemini-3.5-flash-lite",
                    "gemini_models": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite"],
-                   "ollama_host": "http://localhost:11434", "ollama_num_ctx": 16384,
+                   "ollama_host": "http://localhost:11434", "ollama_num_ctx": 16384, "answer_language": "match",
                    "refusal_message": "I could not find this information in the documents"},
 }
 

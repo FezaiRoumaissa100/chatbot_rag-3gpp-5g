@@ -1,168 +1,164 @@
-# RAG 3GPP 5G
+<div align="center">
 
-A Retrieval-Augmented Generation (RAG) chatbot that answers technical questions about 5G mobile network specifications, strictly grounded in official 3GPP documents with inline citations.
+# ChatGPP · RAG chatbot for 3GPP 5G specifications
 
-**Corpus:**
-- **TS 23.501** V18.12.0 — 5G System Architecture (Stage 2)
-- **TS 24.501** V18.14.0 — Non-Access-Stratum (NAS) Protocol (Stage 3)
-- Release 18
+Ask questions about the 5G system in English or French. Every answer is grounded in the official 3GPP documents, cites its section, and says so when the information is not there.
 
-The system answers in English, cites every technical claim as `[TS 23.501, Section X.Y]`, and refuses to answer when the retrieved context does not contain the information.
+[![3GPP TS 23.501](https://img.shields.io/badge/3GPP-TS%2023.501-0055A4)](https://www.3gpp.org/ftp/Specs/archive/23_series/23.501/)
+[![3GPP TS 24.501](https://img.shields.io/badge/3GPP-TS%2024.501-0055A4)](https://www.3gpp.org/ftp/Specs/archive/24_series/24.501/)
+[![3GPP TS 23.502](https://img.shields.io/badge/3GPP-TS%2023.502-0055A4)](https://www.3gpp.org/ftp/Specs/archive/23_series/23.502/)
+[![3GPP TS 33.501](https://img.shields.io/badge/3GPP-TS%2033.501-0055A4)](https://www.3gpp.org/ftp/Specs/archive/33_series/33.501/)
+[![Release](https://img.shields.io/badge/Release-17%20%7C%2018-6f42c1)](#multi-release-and-multilingual)
 
----
+[![arXiv RAG](https://img.shields.io/badge/arXiv-2005.11401-b31b1b?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2005.11401)
+[![arXiv BGE M3](https://img.shields.io/badge/arXiv-2402.03216-b31b1b?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2402.03216)
+[![arXiv RAGAS](https://img.shields.io/badge/arXiv-2309.15217-b31b1b?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2309.15217)
+[![HF bge-base](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-bge--base--en--v1.5-FFD21E)](https://huggingface.co/BAAI/bge-base-en-v1.5)
+[![HF bge-m3](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-bge--m3-FFD21E)](https://huggingface.co/BAAI/bge-m3)
+[![HF reranker](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-bge--reranker--v2--m3-FFD21E)](https://huggingface.co/BAAI/bge-reranker-v2-m3)
+
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-FF6446)](https://www.trychroma.com/)
+[![Gemini](https://img.shields.io/badge/Gemini%20API-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+[![Ollama](https://img.shields.io/badge/Ollama-local%20LLMs-000000?logo=ollama&logoColor=white)](https://ollama.com/)
+[![RAGAS](https://img.shields.io/badge/evaluated%20with-RAGAS-2ea44f)](https://docs.ragas.io/)
+
+</div>
+
+> INSAT, RT5, *Futurs réseaux mobiles*, mini-project 2026/2027. Supervised by Dr Mériem Afif.
+
+## Highlights
+
+- **Grounded answers with verified citations.** Every claim ends with `[TS 24.501, Section 5.5.1.2]`. The UI turns citations into chips that open the source passage and shows whether each cited section really was in the retrieved context.
+- **Four specifications, two releases.** TS 23.501, 24.501, 23.502, 33.501 in Release 17 and 18, with a `Compare` mode that contrasts both releases.
+- **French and English.** Questions are translated for retrieval; the answer comes back in the language of the question (or the one you ask for: *"explain the AMF in French"*).
+- **Cloud or local LLM.** Gemini API or any Ollama model, switchable from the UI.
+- **Honest evaluation.** One script runs every ablation (router, reranker, hybrid, K, embeddings, rerankers, corpus size, releases, languages) and warns when a configuration cannot reach its expected sections.
 
 ## Architecture
 
-```
-Question
-   │
-   ├─► Query Router ────────────────► restricts search to TS 23.501 / TS 24.501 / both
-   │
-   ├─► Hybrid Retrieval
-   │      ├─ Dense vector search (ChromaDB + BGE embeddings)
-   │      └─ Sparse lexical search (BM25, 3GPP-aware tokenizer)
-   │            │
-   │            └─► Reciprocal Rank Fusion (RRF, weighted 0.6 / 0.4)
-   │
-   ├─► Cross-Encoder Reranker (ms-marco-MiniLM-L-6-v2) ──► top-k chunks
-   │
-   └─► Gemini Flash (google-genai SDK) ──► grounded, cited answer
+```mermaid
+flowchart LR
+    Q[Question] --> P[Language and follow-up handling<br/>translate, condense, small talk]
+    P --> R[Router<br/>spec and release]
+    R --> V[Dense search<br/>ChromaDB + BGE]
+    R --> B[BM25<br/>3GPP tokenizer]
+    V --> F[Weighted RRF fusion]
+    B --> F
+    F --> X[Cross-encoder reranker]
+    X --> C[Spec coverage selection]
+    C --> G[LLM: Gemini or Ollama]
+    G --> A[Cited answer<br/>+ citation check]
 ```
 
-### Pipeline stages
+| Stage | Code | Notes |
+|---|---|---|
+| Ingestion | `src/ingestion/` | `.docx` parser (headings, tables, merged cells), structural chunker with `[spec, release, section]` header, table-aware splitting |
+| Indexing | `src/indexing/` | One Chroma collection per embedding model, one shared BM25 index |
+| Retrieval | `src/retrieval/` | Router, query processor, hybrid retriever, reranker |
+| Generation | `src/generation/` | Provider-agnostic LLM layer, grounded prompt, citation verifier |
+| API and UI | `src/app.py`, `interface/` | FastAPI with SSE streaming, React + Vite liquid-glass interface |
 
-1. **Ingestion** (`src/ingestion/`)
-   - `parser.py` — parses the 3GPP `.docx` specifications, skipping cover pages, TOC and change-history annexes; tracks heading hierarchy and extracts paragraphs and tables with section metadata.
-   - `chunker.py` — structural chunking that respects section boundaries, injects a `[spec | release | section - title]` context header into every chunk, and splits oversized tables (repeating the header row) and paragraphs along sentence/word boundaries.
+## Quick start
 
-2. **Indexing** (`src/indexing/`)
-   - `embedder.py` — local `SentenceTransformer` embeddings (`BAAI/bge-base-en-v1.5`, normalized vectors, BGE query instruction prefix).
-   - `build_index.py` — builds two indexes: a persistent **ChromaDB** vector collection (`3gpp_5g_specs`, cosine space) and a serialized **BM25Okapi** sparse index with a 3GPP-aware tokenizer that preserves identifiers like `5g-guti`, `s-nssai`, `ts 24.501`.
+```bash
+pip install -r requirements.txt
+cd interface && npm install && cd ..
+```
 
-3. **Retrieval** (`src/retrieval/`)
-   - `router.py` — regex/keyword-based router that detects whether a query targets TS 23.501 (architecture/SBA cues: AMF, SMF, UPF, N-interfaces, 5QI, network slicing...), TS 24.501 (NAS cues: timers Txxxx, 5GMM/5GSM states, causes, IEs...), or both.
-   - `vector_search.py` / `bm25_search.py` — dense and sparse searchers with optional specification filtering.
-   - `hybrid.py` — runs both searches in parallel, fuses rankings via weighted Reciprocal Rank Fusion, then reranks.
-   - `reranker.py` — `CrossEncoder` (`cross-encoder/ms-marco-MiniLM-L-6-v2`) scores each (query, chunk) pair jointly and keeps the top-k.
+1. Put the `.docx` specifications in `data/raw/` with this naming (the release is the major version):
+   `TS_23.501_V18.12.0.docx`, `TS_24.501_V18.14.0.docx`, `TS_23.502_V18.x.y.docx`, `TS_33.501_V18.x.y.docx`, and optionally the `V17.x.y` files.
+2. Create `.env`: `LLM_API_KEYS=key1,key2` for Gemini (optional if you only use Ollama).
+3. Build the knowledge base, then run:
 
-4. **Generation** (`src/generation/`)
-   - `prompt.py` — strict grounding system prompt (English only, mandatory `[Spec, Section]` citations, exact refusal phrase when context is insufficient) and context formatter.
-   - `generator.py` — `GeminiGenerator` using the unified `google-genai` SDK (`client.models.generate_content`, temperature 0.0, system instruction). Returns the refusal message immediately when no chunks are retrieved.
+```bash
+python -m src.corpus                         # shows what was discovered
+python src/ingestion/parser.py
+python src/ingestion/chunker.py
+python -m src.indexing.build_index --all     # bge-base, bge-m3, e5-base + BM25
+python main.py                               # backend :8000 + UI :5173
+```
 
-5. **Orchestration**
-   - `src/pipeline.py` — `RAGPipeline` chains retrieval + generation and measures per-stage latency.
-   - `src/app.py` — **FastAPI** backend: `POST /chat` (query → full RAG result with sources, routing and latencies) and `GET /health`. The pipeline is loaded lazily on first request; CORS is open for local development. Maps upstream errors to friendly HTTP statuses (429 quota, 503 overloaded).
-   - `interface/` — **React + Vite** frontend: ChatGPT-style chat UI (light theme, robot avatar, Markdown-rendered answers, typing indicator, error messages).
+**Local LLM:** `ollama pull qwen2.5:7b-instruct`, then pick it in the top bar of the UI.
+Ollama's default context is too small for 15 chunks, so the code sets `num_ctx=16384` (`config.yaml`).
 
----
+## Multi-release and multilingual
+
+| Release selector | Behaviour |
+|---|---|
+| Auto | Rel-18 by default; "Rel-17" in the question switches release |
+| Rel-18 / Rel-17 | Restrict retrieval to that release |
+| Compare | Retrieves both releases and answers as *unchanged / changed / only in*, with release-tagged citations |
+
+Reply language (top bar menu): *same as my question* (default) or *always English*. Citations, refusal sentence, acronyms, message and IE names always stay in English.
+
+## Evaluation
+
+```bash
+python evaluation/tools/inspect_index.py                       # what is really indexed
+python evaluation/eval_05_retrieval_suite.py --suite core --debug 5
+python evaluation/eval_05_retrieval_suite.py --suite all       # k, embeddings, rerankers, scope, release, multilingual
+python evaluation/eval_04_llm_comparison.py --llms gemini:gemini-3.5-flash-lite ollama:qwen2.5:7b-instruct
+python evaluation/eval_03_generation.py                        # RAGAS on the chosen configuration
+```
+
+Datasets: `eval_dataset.json` (33 questions: 20 single-spec, 10 cross-spec, 3 out-of-corpus), `eval_dataset_ext.json` (TS 23.502, TS 33.501, Release 17), `eval_dataset_fr.json` (French).
+
+### Retrieval results (30 in-corpus questions, K=15, pool=30, TS 23.501 and 24.501 only)
+
+| Configuration | Recall@15 | Full hit | MRR | Cross-spec recall |
+| :--- | :--- | :--- | :--- | :--- |
+| Full pipeline (soft routing + coverage) | 0.783 | 0.700 | 0.628 | 0.55 |
+| Hard routing (legacy) | 0.767 | 0.667 | 0.653 | 0.50 |
+| No routing | 0.800 | 0.733 | 0.628 | 0.60 |
+| No reranker | **0.833** | **0.767** | **0.688** | 0.60 |
+| Vector only | 0.800 | 0.733 | 0.628 | 0.60 |
+| BM25 only | 0.733 | 0.633 | 0.598 | 0.50 |
+
+With 30 questions one question moves recall by about 0.03, so differences under 0.05 are noise. Findings so far: single-spec questions reach 0.90 to 1.00; cross-spec questions are the weak spot (0.50 to 0.60); the MiniLM reranker does not help once the candidate pool is 30. An earlier ablation that concluded the opposite used a pool of 15, which leaves nothing to rerank.
+
+### Generation results (RAGAS, earlier pipeline)
+
+Faithfulness 0.964, answer relevancy 0.795, answer correctness 0.638. Re-run `eval_03` to refresh these on the final configuration.
+
+## Configuration
+
+Everything is in `config.yaml`: embedding and reranker aliases, `top_k`, `candidate_pool`, `mode` (hybrid, vector, bm25), `routing` (off, hard, soft), `coverage`, default LLM, Ollama context size, `answer_language`.
+
+## API
+
+`POST /chat/stream` (SSE events `meta`, `sources`, `token`, `done`, `error`), `POST /chat`, `GET /models`, `GET /corpus`, `GET /health`.
 
 ## Project structure
 
 ```
-rag-3gpp-5g/
-├── main.py                     # Launches backend + frontend and opens the browser
-├── config.yaml                 # Tunable parameters (chunking, retrieval, models)
-├── requirements.txt
-├── data/
-│   ├── raw/                    # TS 23.501 / TS 24.501 .docx sources
-│   ├── processed/              # parsed_blocks.json, chunks.json
-│   └── index/                  # chroma_db/, bm25_index.pkl
+├── main.py                 launches backend and frontend
+├── config.yaml
 ├── src/
-│   ├── app.py                  # FastAPI backend
-│   ├── pipeline.py             # End-to-end RAG pipeline
-│   ├── ingestion/              # parser.py, chunker.py, inspect/ utilities
-│   ├── indexing/               # embedder.py, build_index.py
-│   ├── retrieval/              # router, vector_search, bm25_search, hybrid, reranker
-│   └── generation/             # generator.py, prompt.py
-├── interface/                  # React + Vite chat UI
-├── evaluation/                 # eval_dataset.json (33 questions), eval scripts, results/
-└── tests/                      # pytest tests (chatbot, metrics, router)
+│   ├── app.py  pipeline.py  config.py  corpus.py
+│   ├── ingestion/          parser.py  chunker.py  inspect/
+│   ├── indexing/           embedder.py  build_index.py
+│   ├── retrieval/          router  query_processor  hybrid  vector_search  bm25_search  reranker  selection  tokenizer
+│   └── generation/         llm.py  generator.py  prompt.py  citations.py
+├── interface/              React + Vite UI
+├── evaluation/             datasets, eval_03/04/05, tools/
+└── tests/                  pytest
 ```
 
----
+## Limitations and next steps
 
-## Installation
+- Cross-spec recall is the main weakness; ideas: query decomposition (one sub-question per spec), a reranker fine-tuned on 3GPP text, parent-section context expansion.
+- Section numbers of the extended dataset must be checked with `evaluation/tools/verify_dataset.py`.
+- `.docx` parsing drops figures; message flows drawn as images are not searchable.
+- Generation metrics depend on an LLM judge and on the free-tier quota of the Gemini API.
 
-```bash
-pip install -r requirements.txt
-pip install google-genai fastapi uvicorn   # SDK + API deps
+## References
 
-cd interface
-npm install
-cd ..
-```
-
-Create a `.env` file at the project root with your Gemini API key(s):
-
-```
-LLM_API_KEYS=key1,key2        # comma-separated keys enable automatic rotation
-# or: LLM_API_KEY=... / GEMINI_API_KEY=...
-```
-
-## Building the knowledge base
-
-```bash
-# 1. Parse the .docx specifications into structured blocks
-python src/ingestion/parser.py
-
-# 2. Chunk the blocks (structural chunking, ~1000-1600 chars)
-python src/ingestion/chunker.py
-
-# 3. Build ChromaDB vector index + BM25 index
-python src/indexing/build_index.py
-```
-
-## Running the application
-
-**One command** (starts FastAPI on :8000, Vite on :5173, opens the browser):
-
-```bash
-python main.py
-```
-
-Or manually:
-
-```bash
-# Backend
-python -m uvicorn src.app:app --host 0.0.0.0 --port 8000
-
-# Frontend
-cd interface && npm run dev
-```
-
-Then open http://localhost:5173.
-
----
-
-## Configuration
-
-`config.yaml` centralizes tunable parameters without touching code:
-
-- `chunking`: max/overlap sizes (defaults: 400 tokens / 40 tokens overlap)
-- `embedding`: embedding model (`BAAI/bge-base-en-v1.5`)
-- `retrieval`: candidate pool (30), final top-k (5), hybrid weights, router/reranker toggles, reranker model
-- `generation`: refusal message
-
----
-
-## Evaluation
-
-`evaluation/` contains a 33-question dataset (`eval_dataset.json`) mixing in-corpus and out-of-corpus questions, plus three evaluation scripts:
-
-| Script | Purpose |
-|---|---|
-| `eval_01_optimize_k.py` | Optimizes the retrieval top-k (Recall@k, MRR, section hit rate) |
-| `eval_02_ablation.py` | Ablation study: router / reranker / hybrid on/off |
-| `eval_03_generation.py` | End-to-end generation evaluation with RAGAS metrics (faithfulness, answer relevancy, answer correctness) + citation accuracy, refusal rates and latency |
-
-Results and LLM/RAGAS caches are stored in `evaluation/results/` so runs can resume after quota interruptions. The winning configuration found by the ablation (no router, reranker on, K=15, pool=30) is documented at the top of `eval_03_generation.py`.
-
-## Tests
-
-```bash
-pytest tests/
-```
-
-Covers the chatbot pipeline, retrieval metrics and the query router.
-
----
+- Lewis et al., *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*, NeurIPS 2020. [arXiv:2005.11401](https://arxiv.org/abs/2005.11401)
+- Chen et al., *BGE M3-Embedding*, 2024. [arXiv:2402.03216](https://arxiv.org/abs/2402.03216)
+- Es et al., *RAGAS: Automated Evaluation of Retrieval Augmented Generation*, 2023. [arXiv:2309.15217](https://arxiv.org/abs/2309.15217)
+- Robertson and Zaragoza, *The Probabilistic Relevance Framework: BM25 and Beyond*, 2009.
+- 3GPP TS 23.501, 24.501, 23.502, 33.501, Release 17 and 18. [3GPP archive](https://www.3gpp.org/ftp/Specs/archive/)

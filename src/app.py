@@ -55,6 +55,7 @@ class ChatRequest(BaseModel):
     history: list[Turn] = []
     llm: str | None = None
     release: str = "auto"          # auto | 18 | 17 | compare
+    reply_language: str = "match"  # match | en
 
 
 def _err(e: Exception) -> tuple[int, str, str]:
@@ -85,7 +86,7 @@ def corpus():
 @app.post("/chat")
 def chat(req: ChatRequest):
     try:
-        return get_pipeline().run(req.query, req.top_k, [t.model_dump() for t in req.history], req.llm, req.release)
+        return get_pipeline().run(req.query, req.top_k, [t.model_dump() for t in req.history], req.llm, req.release, req.reply_language)
     except Exception as e:
         status, code, msg = _err(e)
         raise HTTPException(status, f"{code}: {msg}")
@@ -97,7 +98,7 @@ def chat_stream(req: ChatRequest):
 
     def events():
         try:
-            for ev in get_pipeline().stream(req.query, req.top_k, history, req.llm, req.release):
+            for ev in get_pipeline().stream(req.query, req.top_k, history, req.llm, req.release, req.reply_language):
                 yield f"event: {ev['event']}\ndata: {json.dumps(ev['data'], ensure_ascii=False)}\n\n"
         except Exception as e:
             status, code, msg = _err(e)

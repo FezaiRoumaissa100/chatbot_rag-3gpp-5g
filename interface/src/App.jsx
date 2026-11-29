@@ -11,8 +11,8 @@ const STORE = 'chatgpp.settings.v2'
 
 function useSettings() {
   const [s, setS] = useState(() => {
-    try { return { llm: 'gemini:gemini-3.5-flash-lite', release: 'auto', theme: 'dark', ...JSON.parse(localStorage.getItem(STORE) || '{}') } }
-    catch { return { llm: 'gemini:gemini-3.5-flash-lite', release: 'auto', theme: 'dark' } }
+    try { return { llm: 'gemini:gemini-3.5-flash-lite', release: 'auto', theme: 'dark', reply: 'match', ...JSON.parse(localStorage.getItem(STORE) || '{}') } }
+    catch { return { llm: 'gemini:gemini-3.5-flash-lite', release: 'auto', theme: 'dark', reply: 'match' } }
   })
   useEffect(() => {
     document.documentElement.dataset.theme = s.theme
@@ -118,7 +118,7 @@ export default function App() {
     abortRef.current = controller
     try {
       await streamChat({
-        query, history, llm: settings.llm, release: settings.release, signal: controller.signal,
+        query, history, llm: settings.llm, release: settings.release, reply: settings.reply, signal: controller.signal,
         onEvent: (ev, data) => {
           if (ev === 'meta') patch(aid, () => ({ meta: data }))
           else if (ev === 'sources') patch(aid, () => ({ sources: data, stage: 'reading' }))
@@ -137,7 +137,7 @@ export default function App() {
       abortRef.current = null
       setBusy(false)
     }
-  }, [input, busy, messages, settings.llm, settings.release, patch])
+  }, [input, busy, messages, settings.llm, settings.release, settings.reply, patch])
 
   const stop = () => abortRef.current?.abort()
   const reset = () => { abortRef.current?.abort(); setMessages([]); setInspect(null) }

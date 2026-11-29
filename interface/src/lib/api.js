@@ -15,13 +15,13 @@ function cleanError(raw) {
 }
 
 /** POST /chat/stream and dispatch Server-Sent Events: meta, sources, token, done, error. */
-export async function streamChat({ query, history, llm, release, signal, onEvent }) {
+export async function streamChat({ query, history, llm, release, reply, signal, onEvent }) {
   let res
   try {
     res = await fetch(`${API_URL}/chat/stream`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, history, llm, release }),
+      body: JSON.stringify({ query, history, llm, release, reply_language: reply }),
       signal,
     })
   } catch (e) {
