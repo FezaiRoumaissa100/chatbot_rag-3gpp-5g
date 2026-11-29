@@ -31,7 +31,7 @@ class HybridRetriever:
 
     def __init__(self, routing=None, use_router=None, use_reranker=None, mode=None, embedding=None,
                  reranker=None, rrf_k=None, vector_weight=None, bm25_weight=None, soft_boost=None,
-                 coverage=None, specs=None, default_release=None):
+                 coverage=None, specs=None, default_release=None, max_per_section=None):
         r = cfg("retrieval")
         if routing is None:
             routing = r["routing"] if use_router is None else ("hard" if use_router else "off")
@@ -47,6 +47,13 @@ class HybridRetriever:
         self.coverage = r["coverage"] if coverage is None else coverage
         self.specs = specs if specs is not None else (cfg("corpus")["specs"] or None)
         self.default_release = default_release or cfg("corpus")["default_release"]
+        # Section-diversity cap: limits how many chunks from the same
+        # (specification, section) pair may reach the generator. Without it,
+        # a lexically attractive clause can fill the whole top-k (e.g. 7 chunks
+        # from section 4.4.2.5) and starve the actually relevant sections.
+        self.max_per_section = (
+            max_per_section if max_per_section is not None else r.get("max_per_section", 3)
+        )
         self.router = QueryRouter()
         self._vec: dict[str, VectorSearcher] = {}
         self._rerankers: dict[str, CrossEncoderReranker] = {}
@@ -113,6 +120,11 @@ class HybridRetriever:
             c["rrf_score"], c["rrf_rank"] = round(c["rrf_score"], 5), i
 
         scored = self.reranker(reranker).rerank(rerank_q, ranked, top_k=len(ranked)) if use_rr else ranked
+        # Stable section-diversity reorder: chunks under the per-section cap
+        # come first (rank order preserved within each group), overflow chunks
+        # are appended after. Keeps the full pool so balance_specs/top_k still
+        # have material to work with.
+        scored = self._apply_section_cap(scored)
         if coverage and routing == "soft" and not hard and len(preferred) >= 2:
             return balance_specs(scored, preferred, k, cfg("retrieval")["coverage_min_per_spec"])
         return scored[:k]
@@ -169,3 +181,22 @@ class HybridRetriever:
                         "compare": do_compare},
             "results": results,
         }
+
+    def _apply_section_cap(self, results: list[dict]) -> list[dict]:
+        """
+        Stable reorder enforcing max_per_section chunks per
+        (specification, section) pair: under-cap chunks keep their rank order
+        first, overflow chunks are appended afterwards. The full list is
+        returned so callers can still slice top_k or run spec balancing.
+        """
+        selected, overflow = [], []
+        section_counts: dict[tuple, int] = {}
+        for chunk in results:
+            meta = chunk.get("metadata", {})
+            key = (meta.get("specification", ""), str(meta.get("section", "")))
+            if section_counts.get(key, 0) < self.max_per_section:
+                selected.append(chunk)
+                section_counts[key] = section_counts.get(key, 0) + 1
+            else:
+                overflow.append(chunk)
+        return selected + overflow
