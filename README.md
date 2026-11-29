@@ -30,6 +30,17 @@ Ask questions about the 5G system in English or French. Every answer is grounded
 
 > INSAT, RT5, *Futurs réseaux mobiles*, mini-project 2026/2027. Supervised by Dr Mériem Afif.
 
+
+| Manuscript | Presentation |
+| :---: | :---: |
+| [![Manuscript Screenshot](figs/paper_screenshot.png)](manuscript.pdf) | [![Presentation Screenshot](figs/presentation_screenshot.png)](presentation.pdf) |
+| [Read the Paper](manuscript.pdf) | [View the Slides](presentation.pdf) |
+
+### Prototype Demo
+![Prototype Demo](figs/prototype.gif)
+
+
+
 ## Highlights
 
 - **Grounded answers with verified citations.** Every claim ends with `[TS 24.501, Section 5.5.1.2]`. The UI turns citations into chips that open the source passage and shows whether each cited section really was in the retrieved context.
